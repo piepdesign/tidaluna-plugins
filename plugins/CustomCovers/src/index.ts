@@ -1,7 +1,6 @@
 import { observe, redux, StyleTag } from "@luna/lib";
 
 import styles from "file://styles.css?minify";
-import { loadEmojiFont } from "./emoji";
 import { applyOverlays, FOLDER_LINK, PLAYLIST_LINK } from "./folderCover";
 import { unloads } from "./index.safe";
 import { initNativeInject } from "./nativeInject";
@@ -9,9 +8,6 @@ import { initNativeInject } from "./nativeInject";
 export { unloads };
 
 new StyleTag("CustomCovers", unloads, styles);
-
-// Preload the shared emoji font so the first emoji cover already uses it.
-void loadEmojiFont();
 
 // Repaint folder covers (persistent) and playlist covers (optimistic) whenever
 // tiles or sidebar rows render, or the route changes. The href selectors match

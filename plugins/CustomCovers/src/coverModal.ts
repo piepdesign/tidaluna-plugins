@@ -10,7 +10,7 @@
 import "emoji-picker-element"; // registers the <emoji-picker> custom element (all emojis, grouped, searchable)
 import Database from "emoji-picker-element/database.js"; // same emoji DB the picker uses, for the random emoji
 import { createCropper } from "./cropper";
-import { fileToDataUrl, loadEmojiFont, renderEmojiBlob, renderEmojiDataUrl } from "./emoji";
+import { appleEmojiKnown, appleizePicker, fileToDataUrl, loadAppleEmoji, renderEmojiBlob, renderEmojiDataUrl } from "./emoji";
 
 export type CoverResult = {
 	dataUrl: string;
@@ -275,13 +275,9 @@ export function openCoverModal(opts: Options): Promise<CoverResult | null> {
 			const s = document.createElement("style");
 			s.textContent = ".favorites { display: none !important; }";
 			root.appendChild(s);
+			appleizePicker(root); // Apple artwork in the grid, see emoji.ts
 		};
 		hideFavorites();
-		// Same emoji look on every OS: once the Twemoji font is in, redraw the preview
-		// (the picker grid picks it up by itself, see emoji.ts).
-		void loadEmojiFont().then((ok) => {
-			if (ok && dlg.isConnected) refresh();
-		});
 		picker.addEventListener("emoji-click", (ev: Event) => {
 			const detail = (ev as CustomEvent<{ unicode?: string }>).detail;
 			if (detail?.unicode) {
@@ -310,6 +306,14 @@ export function openCoverModal(opts: Options): Promise<CoverResult | null> {
 				previewImg.src = result.dataUrl;
 				previewImg.style.visibility = "visible";
 				saveBtn.disabled = false;
+				// First sight of this emoji: draw with the system font now, redraw
+				// once the Apple artwork is in (only if it is still the chosen one).
+				if (!appleEmojiKnown(emoji)) {
+					const wanted = emoji;
+					void loadAppleEmoji(wanted).then((ok) => {
+						if (ok && emoji === wanted && activeTab === "emoji" && dlg.isConnected) refresh();
+					});
+				}
 			}
 		}
 
@@ -324,7 +328,12 @@ export function openCoverModal(opts: Options): Promise<CoverResult | null> {
 					toBlob: () => new Promise<Blob>((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error("toBlob failed"))), "image/png")),
 				});
 			} else {
-				finish(result);
+				// Make sure the saved cover carries the Apple artwork, not the font fallback.
+				const cover = { emoji, bg };
+				saveBtn.disabled = true;
+				void loadAppleEmoji(emoji.trim() || "🎵").then(() =>
+					finish({ dataUrl: renderEmojiDataUrl(cover), toBlob: () => renderEmojiBlob(cover) }),
+				);
 			}
 		};
 
