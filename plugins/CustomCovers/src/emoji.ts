@@ -81,9 +81,12 @@ export function loadAppleEmoji(raw: string): Promise<boolean> {
 export function appleizePicker(root: ShadowRoot): void {
 	const style = document.createElement("style");
 	style.textContent =
-		".emoji[data-cc-apple]{color:transparent!important;background-image:var(--cc-apple);" +
-		"background-size:var(--emoji-size);background-position:center;background-repeat:no-repeat}" +
-		".nav-emoji.emoji[data-cc-apple]{background-size:var(--category-emoji-size)}";
+		// !important: the picker's hover/active rules use the `background`
+		// shorthand, which would wipe the image and leave only the grey circle.
+		// Its hover colour still shows through as background-color.
+		".emoji[data-cc-apple]{color:transparent!important;background-image:var(--cc-apple)!important;" +
+		"background-size:var(--emoji-size)!important;background-position:center!important;background-repeat:no-repeat!important}" +
+		".nav-emoji.emoji[data-cc-apple]{background-size:var(--category-emoji-size)!important}";
 	root.appendChild(style);
 	const apply = (): void => {
 		for (const el of root.querySelectorAll<HTMLElement>(".emoji:not(.custom-emoji)")) {
