@@ -1,8 +1,9 @@
 import { MediaItem, observe, redux } from "@luna/lib";
 
 import { trace, unloads } from "./index.safe";
-import { fetchArtistTags } from "./lastfm";
+import { fetchArtistTags, lastFmUsable, resetLastFm } from "./lastfm";
 import { fetchMixArtists } from "./mixApi";
+import { fetchArtistGenresMb } from "./musicbrainz";
 import { readMixMapFromFiber } from "./fiber";
 import { makeName } from "./naming";
 import { onSettingsChange, settings, Settings } from "./Settings";
@@ -22,16 +23,26 @@ const normText = (el: Element): string => (el.textContent ?? "").replace(/\s+/g,
 // mix's live tracks, so the name reflects current content.
 const nameCache = new Map<string, string>();
 const pending = new Set<string>();
-// Mixes we've already tried to name. Those without a name (no Last.fm key, or no
-// genres came back) stay in here so we leave their original "My Mix N" title and
-// don't refetch every redraw. Cleared when the Last.fm key changes.
+// Mixes we've already tried to name. Those without a name (no genres came back)
+// stay in here so we leave their original "My Mix N" title and don't refetch
+// every redraw. Cleared when the Last.fm key changes.
 const resolved = new Set<string>();
+// Mixes whose lookup came back empty, with the time they may be tried again.
+// MusicBrainz can rate-limit (503) for a while; this retries without hammering.
+const retryAt = new Map<string, number>();
+const RETRY_MS = 2 * 60 * 1000;
 
-let warnedNoKey = false;
-const warnNoKeyOnce = (): void => {
-	if (warnedNoKey) return;
-	warnedNoKey = true;
-	trace.warn("No Last.fm API key set — leaving mixes as-is (set a key in Settings → Plugins → Moodjectives).");
+/**
+ * Genres of one artist: Last.fm if the user's key still works there (Last.fm
+ * made its read API Pro-only in late 2026), otherwise MusicBrainz (free, no key,
+ * throttled and cached, see musicbrainz.ts).
+ */
+const fetchGenres = async (artist: string): Promise<string[]> => {
+	if (lastFmUsable(settings.lastFmKey)) {
+		const tags = await fetchArtistTags(artist, settings.lastFmKey);
+		if (tags.length > 0) return tags;
+	}
+	return fetchArtistGenresMb(artist);
 };
 
 // mixNumber (the N in "My Mix N") -> mix id, read once from the "Individuelle
@@ -60,28 +71,26 @@ const rankGenres = (perArtist: string[][]): string[] => {
 
 /**
  * Resolves and caches the name for a mix, then triggers a redraw. Only renames
- * when we actually derived genres from the mix's content — no Last.fm key, or no
- * genres, means the title is left as-is (never random filler words).
+ * when we actually derived genres from the mix's content — no genres means the
+ * title is left as-is (never random filler words); empty lookups retry later.
  */
 async function ensureName(mixId: string): Promise<void> {
 	if (!mixId || nameCache.has(mixId) || pending.has(mixId) || resolved.has(mixId)) return;
-	if (!settings.lastFmKey) {
-		warnNoKeyOnce();
-		resolved.add(mixId);
-		return;
-	}
+	if ((retryAt.get(mixId) ?? 0) > Date.now()) return;
 	pending.add(mixId);
+	let named = false;
 	try {
 		const artists = uniq(await fetchMixArtists(mixId)).slice(0, 12);
 		let genres: string[] = [];
 		if (artists.length) {
-			const perArtist = await Promise.all(artists.slice(0, 8).map((a) => fetchArtistTags(a, settings.lastFmKey)));
+			const perArtist = await Promise.all(artists.slice(0, 8).map(fetchGenres));
 			genres = rankGenres(perArtist);
 		}
 		if (genres.length === 0) {
-			trace.warn(`Mix ${mixId}: no genres from Last.fm — leaving original title.`);
+			trace.warn(`Mix ${mixId}: no genres found (${artists.length} artists) — leaving original title.`);
 			return;
 		}
+		named = true;
 		const signature = artists.join("|").toLowerCase() || mixId;
 		nameCache.set(mixId, makeName(mixId, genres, signature));
 		requestRedraw();
@@ -89,7 +98,10 @@ async function ensureName(mixId: string): Promise<void> {
 		trace.warn(`ensureName failed (mix ${mixId}).`, err);
 	} finally {
 		pending.delete(mixId);
-		resolved.add(mixId);
+		if (named) {
+			resolved.add(mixId);
+			retryAt.delete(mixId);
+		} else retryAt.set(mixId, Date.now() + RETRY_MS);
 	}
 }
 
@@ -274,7 +286,8 @@ unloads.add(() => domObserver.disconnect());
 onSettingsChange(() => {
 	nameCache.clear();
 	resolved.clear();
-	warnedNoKey = false;
+	retryAt.clear();
+	resetLastFm();
 	redraw();
 });
 

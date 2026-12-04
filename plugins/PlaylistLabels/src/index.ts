@@ -162,6 +162,24 @@ const attrObserver = new MutationObserver((muts) => {
 attrObserver.observe(document.body, { subtree: true, attributes: true, attributeFilter: ["data-track-id"] });
 unloads.add(() => attrObserver.disconnect());
 
+// Since TidaLuna 1.25 `observe` only reports newly ADDED rows. Rows that stay
+// mounted while React re-renders their cells (dropping our column) were healed by
+// the old, broader re-scan and now were not. Debounced catch-all: redrawAll is
+// idempotent (per-row signature), so this only touches rows that lost the column.
+let healTimer = 0;
+const healObserver = new MutationObserver(() => {
+	if (!indexReady) return;
+	window.clearTimeout(healTimer);
+	healTimer = window.setTimeout(() => {
+		if (document.querySelector('div[data-test="tracklist-row"]:not(:has([data-test="pl-labels-col"]))')) redrawAll();
+	}, 200);
+});
+healObserver.observe(document.body, { subtree: true, childList: true });
+unloads.add(() => {
+	healObserver.disconnect();
+	window.clearTimeout(healTimer);
+});
+
 redux.intercept("router/NAVIGATED", unloads, () => {
 	redrawAll();
 	const p = pendingSelect.value;
@@ -172,7 +190,7 @@ redux.intercept("router/NAVIGATED", unloads, () => {
 });
 
 // Live update: a track was added to a playlist.
-const onAddedToPlaylist = (p: { playlistUUID?: string; mediaItemIdsToAdd?: (string | number)[] }): void => {
+const onAddedToPlaylist = (p: { playlistUUID?: string | number; mediaItemIdsToAdd?: (string | number)[] }): void => {
 	if (p?.playlistUUID && p.mediaItemIdsToAdd?.length) {
 		addPlaylistMembership(String(p.playlistUUID), p.mediaItemIdsToAdd.map(String));
 		redrawAll();

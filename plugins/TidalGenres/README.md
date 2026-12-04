@@ -12,19 +12,16 @@ search TIDAL for it).
 Install via the TidaLuna plugin store, or drop this plugin into your TidaLuna
 plugins folder and enable it in the Luna settings.
 
-## Setup (recommended: Last.fm)
+## Setup
 
-Out of the box, genres come from [MusicBrainz](https://musicbrainz.org/). For
-noticeably better coverage, add a free [Last.fm](https://www.last.fm/) API key:
+None needed. Genres come from [MusicBrainz](https://musicbrainz.org/), free and
+without a key. MusicBrainz allows about one request per second, so a track you
+haven't played before can take a second or two; known tracks are cached.
 
-1. Create a key at <https://www.last.fm/api/account/create> (pick any
-   application name; you only need the **API key**, not the shared secret).
-2. In TIDAL, open **Settings → Plugins → Tidal Genres** and paste the key into
-   the "Last.fm API key" field.
-
-The key is stored locally on your machine only. Without a key the plugin still
-works using MusicBrainz.
-
+**Last.fm (optional, Pro only):** Since late 2026 Last.fm's API answers free
+keys with "Pro Required". If your Last.fm account has Pro, paste its API key
+under **Settings → Plugins → Tidal Genres**. A key without Pro is detected and
+skipped automatically.
 ## Notes
 
 - Up to five genres are shown per track. Genre tags come from a curated list, so

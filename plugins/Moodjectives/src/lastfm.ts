@@ -22,10 +22,22 @@ const parseTags = (data: unknown): string[] => {
 		.map((n) => n.toLowerCase());
 };
 
+// Last.fm answers 403 with { error, message } when the key can't be used: 33 =
+// "Pro Required" (since late 2026 for all read methods on free keys), 26 =
+// suspended, 10 = invalid. Then stop asking for this session; the caller falls
+// back to MusicBrainz. Reset when the key changes.
+let blocked = false;
+export const lastFmUsable = (key: string): boolean => key !== "" && !blocked;
+export const resetLastFm = (): void => {
+	blocked = false;
+	cache.clear();
+};
+
 export async function fetchArtistTags(artist: string, key: string): Promise<string[]> {
 	const cacheKey = artist.toLowerCase();
 	const cached = cache.get(cacheKey);
 	if (cached) return cached;
+	if (!lastFmUsable(key)) return [];
 	try {
 		const url = new URL("https://ws.audioscrobbler.com/2.0/");
 		url.searchParams.set("method", "artist.gettoptags");
@@ -35,7 +47,15 @@ export async function fetchArtistTags(artist: string, key: string): Promise<stri
 		url.searchParams.set("autocorrect", "1");
 
 		const res = await fetch(url);
-		if (!res.ok) throw new Error(`Last.fm ${res.status}`);
+		if (!res.ok) {
+			const body = (await res.json().catch(() => null)) as { error?: number; message?: string } | null;
+			if (body?.error === 33 || body?.error === 26 || body?.error === 10) {
+				blocked = true;
+				trace.warn(`Last.fm key unusable (${body.error}: ${body.message}), using MusicBrainz instead.`);
+				return [];
+			}
+			throw new Error(`Last.fm ${res.status}`);
+		}
 		const tags = parseTags(await res.json());
 		cache.set(cacheKey, tags);
 		return tags;

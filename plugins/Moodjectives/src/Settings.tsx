@@ -37,7 +37,7 @@ export const Settings = () => {
 		<LunaSettings>
 			<LunaTextSetting
 				title="Last.fm API key"
-				desc="Strongly recommended. Moodjectives reads the genres of each mix's artists from Last.fm to pick fitting mood words. Get a free key at last.fm/api/account/create and paste the API key here. Without a key, names stay generic (still unique per mix, but not content-aware)."
+				desc="Optional. Genres come from MusicBrainz by default (free, no key; the first naming of each mix takes a moment because MusicBrainz allows one request per second). Last.fm now requires a Pro subscription for its API: only paste a key here if yours has Pro."
 				value={key}
 				onChange={onChange}
 			/>

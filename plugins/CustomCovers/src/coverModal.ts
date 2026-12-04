@@ -10,7 +10,7 @@
 import "emoji-picker-element"; // registers the <emoji-picker> custom element (all emojis, grouped, searchable)
 import Database from "emoji-picker-element/database.js"; // same emoji DB the picker uses, for the random emoji
 import { createCropper } from "./cropper";
-import { fileToDataUrl, renderEmojiBlob, renderEmojiDataUrl } from "./emoji";
+import { fileToDataUrl, loadEmojiFont, renderEmojiBlob, renderEmojiDataUrl } from "./emoji";
 
 export type CoverResult = {
 	dataUrl: string;
@@ -277,6 +277,11 @@ export function openCoverModal(opts: Options): Promise<CoverResult | null> {
 			root.appendChild(s);
 		};
 		hideFavorites();
+		// Same emoji look on every OS: once the Twemoji font is in, redraw the preview
+		// (the picker grid picks it up by itself, see emoji.ts).
+		void loadEmojiFont().then((ok) => {
+			if (ok && dlg.isConnected) refresh();
+		});
 		picker.addEventListener("emoji-click", (ev: Event) => {
 			const detail = (ev as CustomEvent<{ unicode?: string }>).detail;
 			if (detail?.unicode) {

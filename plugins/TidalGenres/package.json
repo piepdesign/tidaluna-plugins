@@ -1,6 +1,6 @@
 {
 	"name": "@piepdesign/tidal-genres",
-	"version": "1.0.0",
+	"version": "1.1.0",
 	"description": "See what genres you are listening to. Shows the current track's genres in the player bar; click a genre to search TIDAL for it.",
 	"author": {
 		"name": "piep.design",

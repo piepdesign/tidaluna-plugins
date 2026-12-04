@@ -2,7 +2,7 @@ import { getCredentials, MediaItem, observe, redux, StyleTag, TidalApi } from "@
 
 import styles from "file://styles.css?minify";
 import { trace, unloads } from "./index.safe";
-import { fetchTagsFromLastFm } from "./lastfm";
+import { fetchTagsFromLastFm, resetLastFm } from "./lastfm";
 import { fetchTagsByRecordingId, fetchTagsFromMusicBrainz } from "./musicbrainz";
 import { onSettingsChange, settings, Settings } from "./Settings";
 
@@ -171,6 +171,27 @@ const renderAll = (): void => {
 // Keep attached across re-renders: whenever the footer (re)appears, render.
 observe(unloads, FOOTER_SELECTOR, (footer) => renderInto(footer));
 
+// Since TidaLuna 1.25 `observe` only reports newly ADDED matches. The footer itself
+// stays mounted while React swaps the track-info block inside it on a track
+// change, which silently drops our row and nothing re-added it. Watch for that and
+// re-inject (debounced, only when genres are known and the row is missing).
+let healTimer = 0;
+const healObserver = new MutationObserver(() => {
+	if (currentGenres.length === 0) return;
+	window.clearTimeout(healTimer);
+	healTimer = window.setTimeout(() => {
+		document.querySelectorAll(FOOTER_SELECTOR).forEach((footer) => {
+			if (!footer.querySelector(`#${GENRES_ID}`)) renderInto(footer);
+		});
+	}, 150);
+});
+healObserver.observe(document.body, { subtree: true, childList: true });
+unloads.add(() => {
+	healObserver.disconnect();
+	window.clearTimeout(healTimer);
+	document.getElementById(GENRES_ID)?.remove();
+});
+
 // --- Track changes ----------------------------------------------------------
 
 // Read straight from the raw TIDAL item — the plain strings there are more
@@ -199,7 +220,8 @@ const updateGenres = async (item: MediaItem): Promise<void> => {
 
 		let genres: string[] = [];
 
-		// Primary: Last.fm (larger, fresher tag database) when the user set a key.
+		// Primary: Last.fm when the user set a key that still works (free keys get
+		// error 33 "Pro Required" since late 2026; lastfm.ts then returns []).
 		if (settings.lastFmKey && title && artist) {
 			genres = await fetchTagsFromLastFm(artist, title, settings.lastFmKey);
 		}
@@ -242,4 +264,7 @@ const refreshCurrent = (): void => {
 };
 
 refreshCurrent();
-onSettingsChange(refreshCurrent);
+onSettingsChange(() => {
+	resetLastFm();
+	refreshCurrent();
+});

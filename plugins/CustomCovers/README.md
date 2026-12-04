@@ -7,7 +7,7 @@ Set your own cover for any **playlist** or **folder** — upload an image (with 
 - **Playlists:** in the native "Playlist bearbeiten" dialog, the image button is relabelled **"Custom cover"** and opens our own picker instead of the system file dialog. Everything else in that dialog (title, description, publish toggle, save, remove image) stays TIDAL's own.
 - **Folders:** a **"Custom cover"** entry is added to the folder's "⋯" menu (next to rename/delete), plus **"Remove cover"** once one is set. Folders have no cover of their own in TIDAL, so this is stored locally and only shows on this device.
 - **Image tab:** pick a file, then crop it with a square selection (full-width preview, rule-of-thirds grid, drag to pan, zoom slider, rotate / flip / center) — the same crop-then-save flow as TIDAL's native one.
-- **Emoji tab:** pick a background color (color field, hex, RGB fields, an eyedropper to sample any pixel on screen, and a 🎲 button for a random color + random emoji, matching your selected skin tone) and any emoji from the full, searchable, category-grouped picker. The emoji is centered large on the color as the cover.
+- **Emoji tab:** pick a background color (color field, hex, RGB fields, an eyedropper to sample any pixel on screen, and a 🎲 button for a random color + random emoji, matching your selected skin tone) and any emoji from the full, searchable, category-grouped picker. The emoji is centered large on the color as the cover. Emojis use the Twemoji set everywhere (picker and cover), so a cover looks the same on Windows, macOS and Linux.
 - Playlist covers upload through TIDAL's own servers (visible on every device); the tile and the dialog's own thumbnail update right away, no need to navigate away and back.
 - Plays nicely with **Playlist Labels**: a cover change is broadcast so its track-row mini-covers update immediately too.
 
@@ -22,11 +22,13 @@ The repo publishes via a GitHub Actions release tagged `latest` on every push to
 ## Usage
 
 - **Playlist:** open a playlist → **⋯ → Playlist bearbeiten** (or the pencil/edit action) → click **Custom cover** → choose "Image" or "Emoji" → **Save**.
-- **Folder:** right-click a folder, or open its **⋯** menu → **Custom cover** → choose "Image" or "Emoji" → **Save**. Use **Remove cover** from the same menu to go back to the default folder icon.
+- **Folder:** right-click a folder (in the grid or in the sidebar), or open its **⋯** menu → **Custom cover** → choose "Image" or "Emoji" → **Save**. Use **Remove cover** from the same menu to go back to the default folder icon.
 
 ## Notes
 
 Built against the TidaLuna beta and TIDAL's official Open API v2 (cover upload) plus internal v1 endpoints (metadata). Selectors into TIDAL's UI are anchored to stable `data-test` attributes where possible.
+
+Emoji graphics: [Twemoji](https://github.com/jdecked/twemoji) (CC-BY 4.0), loaded at runtime from jsDelivr as the `twemoji-colr-font` package. Without network the system emoji font is used.
 
 ## Development
 

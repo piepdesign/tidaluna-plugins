@@ -37,7 +37,7 @@ export const Settings = () => {
 		<LunaSettings>
 			<LunaTextSetting
 				title="Last.fm API key"
-				desc="Optional but recommended. Uses Last.fm's much larger genre database. Get a free key at last.fm/api/account/create, then paste the API key here. Leave empty to use MusicBrainz only."
+				desc="Optional. Genres come from MusicBrainz by default (free, no key; a new track can take a second or two because MusicBrainz allows one request per second). Last.fm now requires a Pro subscription for its API: only paste a key here if yours has Pro."
 				value={key}
 				onChange={onChange}
 			/>

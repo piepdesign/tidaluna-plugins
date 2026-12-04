@@ -57,6 +57,25 @@ const currentPlaylistId = (): string => {
 	return m ? m[1] : "";
 };
 
+/**
+ * The folder link belonging to a pointer target outside the grid (sidebar row):
+ * the link itself, or the only folder link in a close ancestor (the row's "⋯"
+ * button usually sits next to the link, not inside it). Ambiguous subtrees
+ * (several folder links, i.e. a whole list) are rejected rather than guessed.
+ */
+const sidebarFolderLink = (t: Element): HTMLAnchorElement | null => {
+	const own = t.closest?.<HTMLAnchorElement>(FOLDER_HREF);
+	if (own) return own;
+	let node: Element | null = t.parentElement;
+	for (let i = 0; node && i < 4; i++, node = node.parentElement) {
+		const links = node.querySelectorAll<HTMLAnchorElement>(FOLDER_HREF);
+		if (links.length === 1) return links[0];
+		if (links.length > 1) break;
+	}
+	return null;
+};
+const FOLDER_HREF = 'a[href^="/folder/"]';
+
 const onPointerDown = (e: Event): void => {
 	const t = e.target as Element;
 	const fa = t.closest?.('article[data-test="grid-item-folder"]');
@@ -64,6 +83,12 @@ const onPointerDown = (e: Event): void => {
 		const a = fa.querySelector('a[data-test="folder-cover"]');
 		const id = folderIdFromHref(a?.getAttribute("href") || "");
 		if (id) lastFolder = { id, name: a?.getAttribute("aria-label") || "Folder" };
+	} else if (t.closest?.(CONTEXT_MENU) === null) {
+		// Sidebar ("My collection" list): rows are plain links, no data-test. Clicks
+		// inside an open menu must not overwrite the folder the menu belongs to.
+		const a = sidebarFolderLink(t);
+		const id = folderIdFromHref(a?.getAttribute("href") || "");
+		if (a && id) lastFolder = { id, name: a.getAttribute("title") || a.getAttribute("aria-label") || "Folder" };
 	}
 	const pa = t.closest?.('article[data-test="grid-item-playlist"]');
 	if (pa) {
@@ -237,4 +262,17 @@ export function initNativeInject(): void {
 
 	observe(unloads, 'form[data-test="playlist-form"]', (form) => injectEmojiButton(form));
 	observe(unloads, '[data-test="rename-folder"]', (btn) => injectFolderMenuItem(btn));
+	// Fallback for menus whose rename item has no data-test (e.g. a different
+	// build of the sidebar's right-click menu): find it by its label instead.
+	observe(unloads, CONTEXT_MENU, (menu) => {
+		const tryInject = (): boolean => {
+			if (menu.querySelector(".cc-folder-menu-item")) return true;
+			const btn = Array.from(menu.querySelectorAll("button,[role=menuitem]")).find((b) => RENAME_FOLDER_RE.test(b.textContent || ""));
+			if (btn) injectFolderMenuItem(btn);
+			return btn !== undefined;
+		};
+		if (!tryInject()) requestAnimationFrame(() => void tryInject());
+	});
 }
+
+const RENAME_FOLDER_RE = /^\s*(rename folder|ordner umbenennen)\s*$/i;
