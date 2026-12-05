@@ -1,14 +1,15 @@
 # My Playlists First
 
-Puts your own playlists first in TIDAL search. Search for "afrobeats" and your playlist called *Afrobeats* becomes the top result and leads the playlist row, before anything from TIDAL's catalogue.
+Puts your library first in TIDAL search: your own playlists, followed playlists and saved tracks, albums and artists. Search for "afrobeats" and your playlist called *Afro Beats* leads the Top results and the suggestions while you type, before anything from TIDAL's catalogue.
 
 ## How it works
 
-The plugin rewrites TIDAL's search answer before it is shown, so your playlists appear in TIDAL's own layout: as the top result and at the start of the playlist results. Matching ignores case, accents and punctuation ("afro beats" also finds "Afrobeats"). Your library is read once at start and refreshed at most once a minute while you search.
+The plugin rewrites TIDAL's search and suggestion answers before they are shown, so your library appears in TIDAL's own layout: first in Top results, first in the suggestion list while typing, and first in each tab (Playlists, Tracks, Albums, Artists). Matching ignores case, accents, punctuation and spaces ("afrobeats" finds "Afro Beats"); "song artist" queries find saved tracks too. Your library is read at start and refreshed every few minutes while you search.
 
 ## Settings
 
-- **Make my playlist the top result** (on): a well-matching playlist of yours replaces TIDAL's top result.
+- **Lead top results and suggestions** (on): library matches come first in Top results and in the suggestions.
+- **Include saved tracks, albums and artists** (on): not only playlists.
 - **Include playlists I follow** (on): also prefer playlists by others that you saved.
 
 ## Install

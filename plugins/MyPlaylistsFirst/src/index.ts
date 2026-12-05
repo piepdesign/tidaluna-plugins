@@ -1,55 +1,73 @@
 import { redux } from "@luna/lib";
 
 import { trace, unloads } from "./index.safe";
-import { refresh } from "./library";
-import { findMatches, isTopHitWorthy } from "./match";
+import { itemKey, refresh, type HitType } from "./library";
+import { findMatches, ofType, topMatches } from "./match";
 import { settings, Settings } from "./Settings";
 
 export { Settings, unloads };
 
 // How it works: TIDAL's search answer is rewritten before the UI sees it, so
-// your playlists show up in TIDAL's own result layout (top hit + playlist row)
+// your library shows up in TIDAL's own result layout (top hit + playlist row)
 // instead of in a home-made box. Two hooks, both idempotent, so it does not
 // matter if one search passes through both:
 //  1. fetch: the v1/v2 search responses (covers popover and search page,
 //     whatever state layer TIDAL uses internally).
 //  2. redux "search/SEARCH_RESULT_SUCCESS": the payload before the reducer.
 
-type Paged = { items?: { uuid?: string }[]; totalNumberOfItems?: number };
-type SearchResult = { playlists?: Paged; topHit?: unknown; topHits?: unknown; [k: string]: unknown };
+type Hit = { type?: string; value?: { uuid?: string; id?: number | string } };
+type Paged = { items?: { uuid?: string; id?: number | string }[]; totalNumberOfItems?: number };
+type SearchResult = { topHit?: unknown; topHits?: unknown; directHits?: unknown; [k: string]: unknown };
 
-/** Puts matching library playlists first. Returns true if anything changed. */
+const LISTS: Record<HitType, string> = { PLAYLISTS: "playlists", TRACKS: "tracks", ALBUMS: "albums", ARTISTS: "artists" };
+
+/** Prepends `first` to a mixed { type, value } list, dropping their duplicates. */
+const leadHits = (list: Hit[], first: Hit[]): Hit[] => {
+	const keys = new Set(first.map((h) => itemKey(h.type ?? "", h.value)));
+	return [...first, ...list.filter((h) => !keys.has(itemKey(h?.type ?? "", h?.value)))];
+};
+
+/**
+ * Puts matching library items first: in every result list (playlists, tracks,
+ * albums, artists), in "Top results" (`topHits`) and in the suggestion list
+ * while typing (`directHits`). Idempotent. Returns true if anything changed.
+ */
 const boost = (res: SearchResult | undefined, query: string): boolean => {
 	if (!res || typeof res !== "object") return false;
-	const pls = res.playlists;
-	// Track pickers & co. search without playlists: leave those alone.
-	if (!pls || !Array.isArray(pls.items)) return false;
 	const matches = findMatches(query);
 	if (matches.length === 0) return false;
+	let changed = false;
 
-	const ids = new Set(matches.map((m) => m.pl.raw.uuid));
-	const rest = pls.items.filter((p) => !ids.has(p?.uuid ?? ""));
-	const added = pls.items.length - rest.length;
-	pls.items = [...matches.map((m) => m.pl.raw), ...rest];
-	if (typeof pls.totalNumberOfItems === "number") pls.totalNumberOfItems += matches.length - added;
-
-	// The "Top results" tab and the search popover render `topHits`, a list of
-	// { type, value } (TIDAL 2.48). Older clients had a single object there.
-	const tops = matches.filter(isTopHitWorthy).map((m) => ({ type: "PLAYLISTS", value: m.pl.raw }));
-	if (settings.replaceTopHit && tops.length > 0) {
-		if (Array.isArray(res.topHits)) {
-			const rest = (res.topHits as { type?: string; value?: { uuid?: string } }[]).filter(
-				(t) => !(t?.type === "PLAYLISTS" && ids.has(t.value?.uuid ?? "")),
-			);
-			res.topHits = [...tops, ...rest];
-		} else if ("topHits" in res) res.topHits = tops[0];
-		else res.topHit = tops[0];
+	for (const type of Object.keys(LISTS) as HitType[]) {
+		const list = res[LISTS[type]] as Paged | undefined;
+		if (!list || !Array.isArray(list.items)) continue;
+		const mine = ofType(matches, type);
+		if (mine.length === 0) continue;
+		const keys = new Set(mine.map((m) => m.item.key));
+		const rest = list.items.filter((x) => !keys.has(itemKey(type, x)));
+		const added = mine.length - (list.items.length - rest.length);
+		list.items = [...mine.map((m) => m.item.raw), ...rest];
+		if (typeof list.totalNumberOfItems === "number") list.totalNumberOfItems += added;
+		changed = true;
 	}
-	return true;
+
+	if (settings.replaceTopHit) {
+		const tops: Hit[] = topMatches(matches).map((m) => ({ type: m.item.type, value: m.item.raw }));
+		if (tops.length > 0) {
+			// TIDAL 2.48: lists of { type, value }. Older clients: one object.
+			if (Array.isArray(res.topHits)) res.topHits = leadHits(res.topHits as Hit[], tops);
+			else if (res.topHits && typeof res.topHits === "object") res.topHits = tops[0];
+			else if (res.topHit && typeof res.topHit === "object") res.topHit = tops[0];
+			if (Array.isArray(res.directHits)) res.directHits = leadHits(res.directHits as Hit[], tops);
+			changed = true;
+		}
+	}
+	return changed;
 };
 
 // --- 1. fetch hook -----------------------------------------------------------
-const SEARCH_URL = /\/v[12]\/search(\/top-hits)?\/?(\?|$)/;
+// Search: /v1/search, /v1/search/top-hits, /v2/search/. Suggestions while typing: /v2/suggestions/.
+const SEARCH_URL = /\/v[12]\/(search(\/top-hits)?|suggestions)\/?(\?|$)/;
 const origFetch = window.fetch;
 let active = true;
 
@@ -69,7 +87,7 @@ const patchedFetch: typeof fetch = async (input, init) => {
 	const query = searchQuery(input);
 	if (!query || !res.ok) return res;
 	try {
-		await refresh();
+		void refresh();
 		const data = (await res.clone().json()) as SearchResult;
 		if (!boost(data, query)) return res;
 		trace.log(`Boosted search "${query}" (fetch).`);
