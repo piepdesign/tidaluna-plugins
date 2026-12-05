@@ -2,19 +2,23 @@ import { getPlaylists, normalize, type LibPlaylist } from "./library";
 import { settings } from "./Settings";
 
 // Scores how well a playlist title fits the query. 0 = no match.
-// exact 100 > title starts with query 80 > query is a whole word in the title 65
-// > title contains query 45 > every query word appears somewhere 30.
+// exact 100 > exact without spaces 95 > starts with 80 (75 without spaces)
+// > whole word 65 > contains 45 (40 without spaces) > every query word somewhere 30.
 // Own playlists get +5 so they win ties against followed ones.
 const score = (title: string, query: string): number => {
 	if (!query || !title) return 0;
 	if (title === query) return 100;
+	// Same letters, ignoring spaces: "afrobeats" = "Afro Beats".
+	const t = title.replace(/ /g, "");
+	const q = query.replace(/ /g, "");
+	if (t === q) return 95;
 	if (title.startsWith(query)) return 80;
+	if (t.startsWith(q)) return 75;
 	if (` ${title} `.includes(` ${query} `)) return 65;
 	if (title.includes(query)) return 45;
 	const words = query.split(" ");
 	if (words.length > 1 && words.every((w) => title.includes(w))) return 30;
-	// Same letters, ignoring spaces: "afro beats" finds "Afrobeats".
-	if (title.replace(/ /g, "").includes(query.replace(/ /g, ""))) return 40;
+	if (t.includes(q)) return 40;
 	return 0;
 };
 
@@ -33,5 +37,5 @@ export const findMatches = (rawQuery: string): Match[] => {
 	return out.slice(0, settings.maxResults);
 };
 
-/** A match is good enough to replace TIDAL's top hit. */
-export const isTopHitWorthy = (m: Match | undefined): m is Match => !!m && m.score >= 65;
+/** A match is good enough to lead TIDAL's top results. */
+export const isTopHitWorthy = (m: Match): boolean => m.score >= 40;

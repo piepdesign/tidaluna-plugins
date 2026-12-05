@@ -33,12 +33,17 @@ const boost = (res: SearchResult | undefined, query: string): boolean => {
 	pls.items = [...matches.map((m) => m.pl.raw), ...rest];
 	if (typeof pls.totalNumberOfItems === "number") pls.totalNumberOfItems += matches.length - added;
 
-	const best = matches[0];
-	if (settings.replaceTopHit && isTopHitWorthy(best)) {
-		const top = { type: "PLAYLISTS", value: best.pl.raw };
-		if (Array.isArray(res.topHits)) res.topHits = [top, ...res.topHits.filter((t) => (t as { value?: { uuid?: string } })?.value?.uuid !== best.pl.raw.uuid)];
-		else if ("topHits" in res) res.topHits = top;
-		else res.topHit = top;
+	// The "Top results" tab and the search popover render `topHits`, a list of
+	// { type, value } (TIDAL 2.48). Older clients had a single object there.
+	const tops = matches.filter(isTopHitWorthy).map((m) => ({ type: "PLAYLISTS", value: m.pl.raw }));
+	if (settings.replaceTopHit && tops.length > 0) {
+		if (Array.isArray(res.topHits)) {
+			const rest = (res.topHits as { type?: string; value?: { uuid?: string } }[]).filter(
+				(t) => !(t?.type === "PLAYLISTS" && ids.has(t.value?.uuid ?? "")),
+			);
+			res.topHits = [...tops, ...rest];
+		} else if ("topHits" in res) res.topHits = tops[0];
+		else res.topHit = tops[0];
 	}
 	return true;
 };
@@ -88,9 +93,13 @@ unloads.add(() => {
 redux.intercept("search/SET_SEARCH_PHRASE", unloads, () => {
 	void refresh();
 });
+// TIDAL 2.48 dispatches { query, result } here (TidaLuna's types still show
+// the bare result). Handle both.
 redux.intercept("search/SEARCH_RESULT_SUCCESS", unloads, (payload) => {
-	const query = redux.store.getState().search?.searchPhrase ?? "";
-	if (boost(payload as unknown as SearchResult, query)) trace.log(`Boosted search "${query}" (redux).`);
+	const p = payload as unknown as { query?: string; result?: SearchResult } & SearchResult;
+	const result = p.result ?? p;
+	const query = p.query ?? redux.store.getState().search?.searchPhrase ?? "";
+	if (boost(result, query)) trace.log(`Boosted search "${query}" (redux).`);
 });
 
 void refresh(0);

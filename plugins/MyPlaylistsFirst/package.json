@@ -1,6 +1,6 @@
 {
 	"name": "@piepdesign/my-playlists-first",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"description": "Puts your own (and followed) playlists first in TIDAL search. Search \"afrobeats\" and your playlist called Afrobeats is the top hit.",
 	"author": {
 		"name": "piep.design",
