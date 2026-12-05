@@ -57,21 +57,26 @@ const toItem = (type: HitType, raw: Raw, isOwn: boolean): LibItem | null => {
 	return { type, raw, key: itemKey(type, raw), isOwn, norm, normFull: artists ? `${norm} ${normalize(artists)}` : norm };
 };
 
-/** Pages through a v1 list endpoint. Max 5000 entries per list. */
-async function pages<T>(url: (offset: number) => string, pick: (data: { items?: T[] }) => T[]): Promise<T[]> {
+/**
+ * Pages through a v1 list endpoint. Max 5000 entries per list.
+ * playlistsAndFavoritePlaylists rejects limit > 50 (no answer at all), the
+ * favorites endpoints accept 100.
+ */
+async function pages<T>(size: number, url: (offset: number) => string, pick: (data: { items?: T[] }) => T[]): Promise<T[]> {
 	const out: T[] = [];
-	for (let offset = 0; offset < 5000; offset += 100) {
+	for (let offset = 0; offset < 5000; offset += size) {
 		const data = await TidalApi.fetch<{ items?: T[] }>(url(offset));
 		const got = pick(data ?? {});
 		out.push(...got);
-		if ((data?.items?.length ?? 0) < 100) break;
+		if ((data?.items?.length ?? 0) < size) break;
 	}
 	return out;
 }
 
 const loadPlaylists = async (userId: string): Promise<LibItem[]> => {
 	const list = await pages<{ playlist?: Raw }>(
-		(o) => `https://desktop.tidal.com/v1/users/${userId}/playlistsAndFavoritePlaylists?limit=100&offset=${o}&${TidalApi.queryArgs()}`,
+		50,
+		(o) => `https://desktop.tidal.com/v1/users/${userId}/playlistsAndFavoritePlaylists?limit=50&offset=${o}&${TidalApi.queryArgs()}`,
 		(d) => d.items ?? [],
 	);
 	return list
@@ -83,6 +88,7 @@ const FAV: Record<Exclude<HitType, "PLAYLISTS">, string> = { TRACKS: "tracks", A
 
 const loadFavorites = async (userId: string, type: Exclude<HitType, "PLAYLISTS">): Promise<LibItem[]> => {
 	const list = await pages<{ item?: Raw }>(
+		100,
 		(o) =>
 			`https://desktop.tidal.com/v1/users/${userId}/favorites/${FAV[type]}?limit=100&offset=${o}&order=DATE&orderDirection=DESC&${TidalApi.queryArgs()}`,
 		(d) => d.items ?? [],

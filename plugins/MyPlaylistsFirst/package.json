@@ -1,6 +1,6 @@
 {
 	"name": "@piepdesign/my-playlists-first",
-	"version": "0.3.0",
+	"version": "0.3.1",
 	"description": "Puts your library first in TIDAL search and in the suggestions while you type: your playlists, saved tracks, albums and artists.",
 	"author": {
 		"name": "piep.design",
